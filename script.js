@@ -33,6 +33,99 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
     const s = $('#formSubmit'); if (s) s.hidden = true;
   }
 
+  /* ---------- Idioma: inglés (base del HTML) + español opcional ----------
+     El HTML está escrito en inglés. Cada texto traducible lleva su español pegado al
+     mismo elemento: data-es="…" (y data-es-alt / -aria-label / -content / -wa para atributos).
+     Los textos que genera este script viven en T. El idioma se recuerda en localStorage y
+     se puede forzar con ?lang=es o ?lang=en. Sin JS la página queda en inglés. */
+  const T = {
+    en: {
+      menuOpen: 'Open menu', menuClose: 'Close menu', ruler: 'FFL +',
+      errNombre: 'Please enter your name.',
+      errTel: 'Please enter a valid phone number (at least 8 digits).',
+      errTipo: 'Please choose a project type.',
+      noIndicado: 'not specified',
+      msgForm: (v) => `Hi, I'm ${v.nombre}. I'd like a quote for: ${v.tipo}. Area: ${v.zona}. Approx. size: ${v.m2}. Details: ${v.det}. My phone: ${v.tel}.`,
+      msgAcabado: (tipo, color) => `Hi, I'd like a quote for ${tipo} concrete in ${color}.`,
+      acabado: {
+        liso: ['Smooth', 'A clean, continuous surface for garages, warehouses and everyday-use floors.', 'smooth'],
+        estampado: ['Stamped', 'Patterns that imitate stone or pavers.', 'stamped'],
+        tenido: ['Colored', 'Color that gives concrete its character.', 'colored']
+      }
+    },
+    es: {
+      menuOpen: 'Abrir menú', menuClose: 'Cerrar menú', ruler: 'NPT +',
+      errNombre: 'Escribe tu nombre.',
+      errTel: 'Escribe un teléfono válido (mínimo 8 dígitos).',
+      errTipo: 'Elige el tipo de proyecto.',
+      noIndicado: 'no indicado',
+      msgForm: (v) => `Hola, soy ${v.nombre}. Quiero cotizar: ${v.tipo}. Zona: ${v.zona}. Medidas aprox.: ${v.m2}. Detalles: ${v.det}. Mi teléfono: ${v.tel}.`,
+      msgAcabado: (tipo, color) => `Hola, quiero cotizar concreto ${tipo} en color ${color}.`,
+      acabado: {
+        liso: ['Liso', 'Superficie limpia y continua para cocheras, bodegas y pisos de uso diario.', 'liso'],
+        estampado: ['Estampado', 'Patrones que imitan piedra o adoquín.', 'estampado'],
+        tenido: ['Teñido', 'Color que le da carácter al concreto.', 'teñido']
+      }
+    }
+  };
+  const ES_ATTRS = [['data-es-alt', 'alt'], ['data-es-aria-label', 'aria-label'], ['data-es-content', 'content'], ['data-es-wa', 'data-wa']];
+  const HERO_DELAYS = [[80, 170, 260], [350, 440, 530]]; // mismos retrasos que el título del HTML
+  const heroTitle = $('#h1');
+  let lang = 'en';        // idioma que muestra la página ahora
+  const langHooks = [];   // cada sección registra aquí lo que debe refrescar al cambiar de idioma
+
+  // Guarda el inglés original (una sola vez, antes de dividir o duplicar nada).
+  $$('[data-es]').forEach((el) => el.setAttribute('data-en', el.innerHTML));
+  ES_ATTRS.forEach(([es, attr]) => $$(`[${es}]`).forEach((el) => el.setAttribute('data-en-' + attr, el.getAttribute(attr) || '')));
+  if (heroTitle) heroTitle.setAttribute('data-en', heroTitle.innerHTML);
+
+  // El título del hero está hecho de palabras sueltas animadas: «línea 1|línea 2», la última palabra va resaltada.
+  const heroHtml = (txt) => txt.split('|').map((ln, li) => {
+    const ws = ln.split(' ');
+    return '<span class="line">' + ws.map((w, i) => {
+      const zero = li === 1 && i === ws.length - 1;
+      return `<span class="w${zero ? ' w--zero' : ''}"><span style="--d:${HERO_DELAYS[li][i]}ms">${zero ? `<em class="zero">${w}</em>` : w}</span></span>`;
+    }).join(' ') + '</span>';
+  }).join('');
+
+  function applyLang(l) {
+    const es = l === 'es';
+    if (l !== lang) {
+      lang = l;
+      $$('[data-es]').forEach((el) => { el.innerHTML = el.getAttribute(es ? 'data-es' : 'data-en'); });
+      ES_ATTRS.forEach(([a, attr]) => $$(`[${a}]`).forEach((el) => el.setAttribute(attr, el.getAttribute(es ? a : 'data-en-' + attr))));
+      if (heroTitle) heroTitle.innerHTML = es ? heroHtml(heroTitle.getAttribute('data-es-hero')) : heroTitle.getAttribute('data-en');
+      if (WA) $$('[data-wa]').forEach((el) => setWa(el, el.getAttribute('data-wa')));
+    }
+    root.lang = es ? 'es-MX' : 'en';
+    $$('.lang__b').forEach((b) => {
+      const on = b.dataset.lang === l;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const bg = $('#burger');
+    if (bg) bg.setAttribute('aria-label', T[l][bg.getAttribute('aria-expanded') === 'true' ? 'menuClose' : 'menuOpen']);
+  }
+  function setLang(l) {
+    if (l === lang) return;
+    applyLang(l);
+    try { localStorage.setItem('zc-lang', l); } catch (e) { /* modo privado */ }
+    try {
+      const u = new URL(location.href);
+      if (l === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', l);
+      history.replaceState(null, '', u);
+    } catch (e) { /* abierto como archivo */ }
+    langHooks.forEach((fn) => fn());
+  }
+  (() => {
+    let start = new URLSearchParams(location.search).get('lang');
+    if (start !== 'en' && start !== 'es') {
+      try { start = localStorage.getItem('zc-lang'); } catch (e) { start = null; }
+    }
+    applyLang(start === 'es' ? 'es' : 'en');
+  })();
+  $$('.lang__b').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
   /* ---------- Cargador ---------- */
   const loader = $('#loader');
   const pctEl = $('#loaderPct');
@@ -88,7 +181,8 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
   /* ---------- Manifiesto: palabras ---------- */
   const mText = $('#manifestoText');
   const words = [];
-  if (mText) {
+  function splitManifesto() {
+    if (!mText) return;
     const walk = (node, inKey) => {
       Array.from(node.childNodes).forEach((n) => {
         if (n.nodeType === 3) {
@@ -110,6 +204,7 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
     };
     walk(mText, false);
   }
+  splitManifesto();
 
   /* ---------- Marquee: duplicar contenido ---------- */
   const mqRows = $$('.mq__row');
@@ -130,7 +225,7 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
     menu.classList.toggle('is-open', open);
     menu.setAttribute('aria-hidden', String(!open));
     burger.setAttribute('aria-expanded', String(open));
-    burger.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+    burger.setAttribute('aria-label', T[lang][open ? 'menuClose' : 'menuOpen']);
     document.body.classList.toggle('menu-open', open);
     root.style.overflow = open ? 'hidden' : '';
   }
@@ -456,7 +551,7 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
     if (progressEl) progressEl.style.setProperty('--sp', p.toFixed(4));
     if (rulerEl) {
       rulerEl.style.setProperty('--rp', (p * 100).toFixed(2) + '%');
-      if (rulerLabel) rulerLabel.textContent = 'NPT +' + (p * 3).toFixed(2);
+      if (rulerLabel) rulerLabel.textContent = T[lang].ruler + (p * 3).toFixed(2);
     }
     if (header) header.classList.toggle('is-scrolled', sy > 24);
     updateNav();
@@ -579,12 +674,8 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
     const tiltEl = $('#viewerTilt');
     const shine = $('#viewerShine');
     const finTitle = $('#finTitle'), finText = $('#finText'), finName = $('#finName'), finCta = $('#finCta');
-    const info = {
-      liso: ['Liso', 'Superficie limpia y continua para cocheras, bodegas y pisos de uso diario.', 'liso'],
-      estampado: ['Estampado', 'Patrones que imitan piedra o adoquín.', 'estampado'],
-      tenido: ['Teñido', 'Color que le da carácter al concreto.', 'teñido']
-    };
-    let cur = 'liso', color = '#9AA3AA', colorName = 'gris cemento';
+    let cur = 'liso', color = '#9AA3AA';
+    let curSw = swatches.find((x) => x.classList.contains('is-on')) || swatches[0];
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
     function update() {
@@ -593,12 +684,13 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
         tint.style.background = color;
         tint.style.opacity = cur === 'estampado' ? '.55' : '.7';
       }
-      const i = info[cur];
+      const i = T[lang].acabado[cur];
+      const colorName = lang === 'es' ? curSw.dataset.nameEs : curSw.dataset.name;
       if (finTitle) finTitle.textContent = i[0];
       if (finText) finText.textContent = i[1];
       if (finName) finName.textContent = cap(colorName);
       if (finCta) {
-        const msg = `Hola, quiero cotizar concreto ${i[2]} en color ${colorName}.`;
+        const msg = T[lang].msgAcabado(i[2], colorName);
         finCta.setAttribute('data-wa', msg);
         if (WA) setWa(finCta, msg);
       }
@@ -632,7 +724,7 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
       });
     });
     swatches.forEach((s) => s.addEventListener('click', () => {
-      color = s.dataset.color; colorName = s.dataset.name;
+      color = s.dataset.color; curSw = s;
       swatches.forEach((x) => { const on = x === s; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', String(on)); });
       update();
     }));
@@ -648,6 +740,7 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
       viewer.addEventListener('pointerleave', () => { tiltEl.style.setProperty('--ry', '0deg'); tiltEl.style.setProperty('--rx', '0deg'); });
     }
     update();
+    langHooks.push(update); // al cambiar de idioma se reescriben título, texto, color y mensaje de WhatsApp
     // el indicador de tabs se expone para el resize
     window.__tabsInd = () => {
       const on = tabs.find((t) => t.classList.contains('is-on'));
@@ -674,23 +767,25 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
       if (err) err.textContent = msg || '';
       el.setAttribute('aria-invalid', msg ? 'true' : 'false');
     };
-    const validate = () => {
+    const validate = (silent) => {
       let ok = true, first = null;
       const nombre = fields.nombre.value.trim();
       const tel = fields.tel.value.replace(/\D/g, '');
-      if (nombre.length < 2) { setErr(fields.nombre, 'Escribe tu nombre.'); ok = false; first = first || fields.nombre; } else setErr(fields.nombre, '');
-      if (tel.length < 8) { setErr(fields.tel, 'Escribe un teléfono válido (mínimo 8 dígitos).'); ok = false; first = first || fields.tel; } else setErr(fields.tel, '');
-      if (!fields.tipo.value) { setErr(fields.tipo, 'Elige el tipo de proyecto.'); ok = false; first = first || fields.tipo; } else setErr(fields.tipo, '');
-      if (first) first.focus();
+      if (nombre.length < 2) { setErr(fields.nombre, T[lang].errNombre); ok = false; first = first || fields.nombre; } else setErr(fields.nombre, '');
+      if (tel.length < 8) { setErr(fields.tel, T[lang].errTel); ok = false; first = first || fields.tel; } else setErr(fields.tel, '');
+      if (!fields.tipo.value) { setErr(fields.tipo, T[lang].errTipo); ok = false; first = first || fields.tipo; } else setErr(fields.tipo, '');
+      if (first && !silent) first.focus();
       return ok;
     };
+    // si hay un error a la vista al cambiar de idioma, se reescribe en el idioma nuevo (sin mover el foco)
+    langHooks.push(() => { if (form.querySelector('.field.is-bad')) validate(true); });
     [fields.nombre, fields.tel, fields.tipo].forEach((el) => el.addEventListener('input', () => { if (el.closest('.field').classList.contains('is-bad')) validate(); }));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!WA) return;
       if (!validate()) return;
-      const g = (el) => (el.value || '').trim() || 'no indicado';
-      const msg = `Hola, soy ${fields.nombre.value.trim()}. Quiero cotizar: ${fields.tipo.value}. Zona: ${g(fields.zona)}. Medidas aprox.: ${g(fields.m2)}. Detalles: ${g(fields.det)}. Mi teléfono: ${fields.tel.value.trim()}.`;
+      const g = (el) => (el.value || '').trim() || T[lang].noIndicado;
+      const msg = T[lang].msgForm({ nombre: fields.nombre.value.trim(), tipo: fields.tipo.value, zona: g(fields.zona), m2: g(fields.m2), det: g(fields.det), tel: fields.tel.value.trim() });
       if (okBox) okBox.hidden = false;
       setTimeout(() => {
         const a = document.createElement('a');
@@ -700,6 +795,14 @@ const WHATSAPP_NUMBER = "525554191895"; // única fuente del número (formato wa
       setTimeout(() => { if (okBox) okBox.hidden = true; form.reset(); }, 3200);
     });
   }
+
+  /* ---------- Cambio de idioma: lo que depende del largo de los textos ---------- */
+  langHooks.push(() => {
+    words.length = 0; wordsLit = []; splitManifesto(); // el manifiesto se vuelve a partir en palabras
+    navActive = -2; lastSy = -1;                       // indicador del menú y barra de scroll
+    positionTabsInd(); sizeServices();
+    if (reduce) { sy = scrollY; scrollWork(innerHeight); }
+  });
 
   /* ---------- Arranque ---------- */
   window.addEventListener('pageshow', () => { lastSy = -1; });
